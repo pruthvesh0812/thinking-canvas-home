@@ -5,5 +5,30 @@
       "/Users/pruthvesh/Desktop/thinking-canvas-frontend",
       "/Users/pruthvesh/Desktop/thinking-loop"
     ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/skills/branch-tracker/scripts/tracker.py\" scan --hook claude",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/skills/branch-tracker/scripts/tracker.py\" scan --hook session",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
   }
 }

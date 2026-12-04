@@ -25,6 +25,21 @@ stays in its own repo.
 - For parallel work, create one git worktree per feature inside that repo.
 - File each issue in the tracker of the repo it belongs to.
 
+## Other agents
+
+This file is the single source of instructions. `CLAUDE.md` only imports it,
+so add new rules here. Shared skills are found in `.agents/skills/`; the
+home-grown ones there are symlinks to their real folders in `.claude/skills/`.
+When you add a skill to `.claude/skills/`, link it:
+`ln -s ../../.claude/skills/<name> .agents/skills/<name>`.
+
+Claude Code gets access to the other repos from `.claude/settings.json`. Other
+agents need it granted: start Codex with
+`codex --add-dir ../thinking-canvas-be --add-dir ../thinking-canvas-frontend --add-dir ../thinking-loop`,
+or add those folders to the Antigravity workspace. The hooks in
+`.claude/settings.json` run only in Claude Code, so other agents must run the
+`branch-tracker` skill themselves after branch work.
+
 ## Shared skills
 
 - `code-alignment`: after a commit that changes logic, update the feature's
@@ -33,6 +48,8 @@ stays in its own repo.
 - `canvas-element-check`: after adding or changing a canvas element, test in
   the browser that it is created, dragged, selected, typed on, deleted and
   survives a reload.
+- `branch-tracker`: keep the Branch tracker Google Sheet in step with every
+  branch in the three repos. Hooks queue branch events; the skill syncs them.
 
 ## Other Repos
 
@@ -48,3 +65,17 @@ stays in its own repo.
   ~/Desktop/thinking-loop. Clone from
   https://github.com/pruthvesh0812/thinking-loop.git if missing. Read its
   CLAUDE.md first: commit straight to main, never branch.
+
+## Agent skills
+
+### Issue tracker
+
+Code issues live in the owning repo's GitHub Issues (backend, frontend, thinking-loop); this home repo's GitHub Issues hold cross-repo tracking issues that reference them. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-label vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
