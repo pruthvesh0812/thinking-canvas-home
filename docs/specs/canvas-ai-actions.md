@@ -1,70 +1,112 @@
-# Spec: AI actions from a free-text input
+# Spec: AI actions on selected nodes
 
-Repos that own the code: `thinking-canvas-be` (classifier, Ask and Compress agents, routing to Stress-Tester and Expander, contract) and `thinking-canvas-frontend` (input bar and pill, chips, answer display, ghost placement). Change the backend contract first, then sync the frontend types.
+Repos that own the code: `thinking-canvas-be` (classifier, agents, run contract) and `thinking-canvas-frontend` (hover bar, context-bar triggers, chips, displays, settings). Change the backend contract first, then sync the frontend types.
+
+Base branch in both repos: `feature/session-deliverables-2026-11-28T1500` (the newest stacked work; `main` is far behind).
 
 ## Problem
 
-The user should be able to point the AI at part of the canvas and say what they want in their own words, instead of picking from fixed buttons. Four actions cover what they ask for: answer a question, find gaps, push the thinking forward, and compress.
+The user should be able to point the AI at part of the canvas and say what they want in their own words. Four actions cover what they ask for: answer a question, find gaps, push the thinking forward, and compress.
 
 ## Terms
 
-- **Target.** What the action works on: the current selection, or the whole canvas when nothing is selected.
+- **Target.** The nodes an action works on. There is always one: an action never runs without a target.
 - **Action.** One of `ask`, `gaps`, `forward`, `compress`. `writeup` comes later.
 - **Classifier.** A fast model call that guesses the action from the typed text.
-- **Action chip.** Shows the guessed action next to the input. The user can click it to change the action before running.
+- **Action chip.** Shows the guessed action. The user can change it.
+- **Batch.** The part of a run's results shown at one time.
 
 ## Actions
 
-| Action | Slash | Agent | Output | Run lock |
+| Action | Slash | Mention | Agent | Run lock |
 |---|---|---|---|---|
-| Ask | `/ask` | Ask (new) | one answer node per run | no |
-| Find gaps | `/gaps` | Stress-Tester | up to 3 context + question pairs, each attached to the node it is about | yes |
-| Take me forward | `/forward` | Expander | up to 3 context + question pairs, each attached to a frontier node | yes |
-| Compress | `/compress` | Compress (new) | ghost nodes in a new frame | yes |
-| Write up | `/writeup` | later | artifact or markdown export | deferred |
+| Ask | `/ask` | `@agent` | General (role `general`) | no |
+| Find gaps | `/gaps` | `@stress_tester` | Stress-Tester | yes |
+| Take me forward | `/forward` | `@expander` | Expander | yes |
+| Compress | `/compress` | none | Compress (new) | yes |
+| Write up | `/writeup` | none | later | deferred |
 
-## Input
+Ask is the planned General agent, not a second agent.
 
-1. **Free text.** The user types what they want. No action buttons.
-2. **Target label.** The input shows its target: "N selected" or "Whole canvas" when nothing is selected.
-3. **Classifier.** On submit, the classifier picks the action. The result shows as the action chip, which the user can change.
-4. **Slash prefixes.** `/ask`, `/gaps`, `/forward`, `/compress` set the action and skip the classifier.
-5. **Mixed requests.** If the text asks for two actions, run only the main one and offer the second as a one-click chip.
+## Inputs
 
-## Two UI variants
+Both inputs are kept so they can be compared. One may be dropped later.
 
-Both are built and tested against each other.
+### Hover bar
 
-- **Context bar.** A fixed bar.
-- **Floating pill.** Appears above the selection and follows pan and zoom. Opens with Cmd+K. Closes on Esc or a click on empty canvas.
+1. Opens expanded but unfocused as soon as nodes are selected, a single click included.
+2. Sits at the bottom-center edge of the selection frame and follows pan and zoom.
+3. Hides while the selection is dragged and comes back when the drag ends.
+4. Click it or press Cmd+K to type. Esc or a click on empty canvas closes it.
+5. Every submit is an AI request. The classifier picks the action and shows it as the action chip, which the user can change. A slash prefix skips the classifier.
 
-A toggle in the footer switches between them. The choice persists in `localStorage`.
+### Context bar
+
+1. Works as today. Text is saved as a note unless it starts with an action slash or an agent mention.
+2. A slash or mention starts a run with that action. No classifier runs here.
+3. Target, in order: `/all` → every node; `@n2` → that node; otherwise the current selection. No target → the bar says "Select nodes, or start with /all", and nothing is saved or run.
+4. `/all` with no agent called writes a note, as today. `/all` with an agent called starts a run on every node, with the text as the query.
+
+### Both inputs
+
+- The typed text is stored on the run record (new source type `prompt`). Nothing is added to the canvas for it.
+- **Mixed requests.** If the text asks for two actions, the main one runs first. The second starts on its own when the first has finished streaming. A chip shows "Next: <action> · cancel" while it waits.
 
 ## Ask
 
-- The answer is one node. No question node is created.
-- It gets edges only to the 1 to 3 most relevant nodes in the target, chosen by the agent.
-- No run lock: the user can ask again while an answer is streaming.
-- Two answer displays are built and tested against each other:
-  - **Side panel** with a "Pin as node" button.
-  - **Ghost node** on the canvas, accepted or dismissed like other ghosts.
+- No run lock: the user can ask again while an answer streams, and asks run side by side.
+- The answer is one node, or up to 20 nodes when it has distinct parts. A multi-node answer sits in one frame titled with the question. Each node is accepted on its own.
+- Each answer node has edges only to the nodes it relies on, and lands closest to them.
+- Two displays, switched in settings:
+  - **Side panel** listing this session's answers, with "Pin as node" per node and "Pin all". Pinning goes through the normal backend accept.
+  - **Ghost nodes** on the canvas, accepted or rejected like other ghosts.
 
-## Find gaps and Take me forward
+## Find gaps
 
-- Each result is a context + question pair, as the agents produce today.
-- Each pair attaches to a specific node: a gap to the node it is about, a forward suggestion to a frontier node.
-- At most 3 pairs per run.
+- Each gap is one node holding both the gap and its question.
+- It attaches to every node it is relevant to, with dot-ended edges (like AI frame hubs): dotted while a ghost, solid once accepted.
+- Up to 12 per run, shown in batches of 4 (configurable).
+- Three displays, switched in settings: (A) on the canvas; (B) a marker on each relevant node that unfolds the gap; (C) the right side bar, where clicking a gap pans to it.
+
+## Take me forward
+
+- One node per suggestion. Chains of nodes are discussed later.
+- It attaches to the selected nodes where it moves the thinking toward the direction the user typed, or else toward the north star. Normal ghost edges.
+- Up to 6 per run, shown in batches of 2 (configurable).
+- Each suggestion carries an impact rank and a "why" written to help the user decide.
+- Four displays, switched in settings: (1) canvas only; (2) side bar sorted by impact; (3) both, where clicking the side bar pans to the ghost; (4) one at a time on the canvas, with "next".
 
 ## Compress
 
-- Output size is about 1/3 of the target's node count, unless the user's text names a number.
-- Results are ghost nodes inside a separate frame. Original nodes are never deleted or changed.
+- The LLM picks how many nodes keep the essence, direction and implications. The user does not name a number.
+- The result is a ghost frame of ghost nodes beside the selection, never covering it. The LLM decides the edges among them. There are no links back to the originals, and the originals are never changed.
+
+## Batches and run locks
+
+- A run produces all its results at once. The first batch shows straight away. The next batch shows when every node in the current one is decided, or when the user clicks "Show next (n left)".
+- A run lock releases once every shown ghost is decided. Running the same action on the same nodes again replaces batches that were never shown.
+
+## Settings
+
+One "AI display" popover in the footer, saved in `localStorage`:
+
+- input: context bar, hover bar, or both
+- Ask display: side panel or ghost nodes
+- gap display: A, B or C
+- forward display: 1 to 4
+- gaps per batch (default 4), forward per batch (default 2)
+
+When the gap and forward side bars are both on, they share one right side bar with a Gaps section and a Forward section.
+
+## Deferred
+
+- Ranking gaps by severity and forward suggestions by impact before batching. Until then, results keep the LLM's order.
+- Chains of nodes for one forward suggestion.
+- Write up.
 
 ## Build order
 
-Each stage ships on its own.
-
-1. Ask
+1. **Ask, plus every shared part**: both inputs, the classifier and chip, mixed requests, the prompt source type, the settings popover and the side panel. Other actions show "not built yet" when picked.
 2. Find gaps
 3. Take me forward
 4. Compress
